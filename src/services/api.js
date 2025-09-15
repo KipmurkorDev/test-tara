@@ -21,17 +21,50 @@ class ApiService {
     }
 
     try {
+      console.log(`🔄 API Request [${endpoint}]:`, {
+        url,
+        method: config.method || 'GET',
+        body: config.body ? JSON.parse(config.body) : undefined
+      })
+
       const response = await fetch(url, config)
       
+      console.log(`📡 API Response [${endpoint}]:`, {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok
+      })
+      
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.detail || `HTTP ${response.status}: ${response.statusText}`)
+        let errorData = {}
+        try {
+          errorData = await response.json()
+        } catch (e) {
+          console.warn('Could not parse error response as JSON')
+        }
+        
+        const errorMessage = errorData.detail || errorData.message || errorData.error || `HTTP ${response.status}: ${response.statusText}`
+        console.error(`❌ API Error [${endpoint}]:`, errorMessage, errorData)
+        throw new Error(errorMessage)
       }
 
-      return await response.json()
+      const responseData = await response.json()
+      console.log(`✅ API Success [${endpoint}]:`, responseData)
+      return responseData
     } catch (error) {
-      console.error(`API Error [${endpoint}]:`, error)
-      throw error
+      console.error(`💥 API Error [${endpoint}]:`, error)
+      
+      // Ensure we always have a proper error message
+      if (error instanceof Error) {
+        throw error
+      } else if (typeof error === 'string') {
+        throw new Error(error)
+      } else if (error && typeof error === 'object') {
+        const message = error.message || error.detail || error.error || JSON.stringify(error)
+        throw new Error(message)
+      } else {
+        throw new Error('An unknown error occurred')
+      }
     }
   }
 
@@ -73,19 +106,23 @@ class ApiService {
       workflow_type = 'semantic_router'
     } = options
 
+    const requestBody = {
+      message: message || '',
+      action: action || 'chat',
+      context: context || 'dashboard',
+      user_id: user_id || 'default'
+    }
+
+    // Only add optional fields if they have values
+    if (project_id) requestBody.project_id = project_id
+    if (task_data) requestBody.task_data = task_data
+    if (memory_data) requestBody.memory_data = memory_data
+    if (tool_action) requestBody.tool_action = tool_action
+    if (workflow_type) requestBody.workflow_type = workflow_type
+
     return this.request('/unified', {
       method: 'POST',
-      body: JSON.stringify({
-        message,
-        action,
-        context,
-        user_id,
-        project_id,
-        task_data,
-        memory_data,
-        tool_action,
-        workflow_type
-      })
+      body: JSON.stringify(requestBody)
     })
   }
 
