@@ -2,6 +2,19 @@ import React, { useState, useEffect, useRef } from 'react'
 import { apiService } from '../services/api'
 import { wsService } from '../services/websocket'
 
+// Utility function to extract meaningful error messages
+const getErrorMessage = (error) => {
+  if (!error) return 'An unknown error occurred'
+  if (typeof error === 'string') return error
+  if (error.message) return error.message
+  if (error.detail) return error.detail
+  if (error.error) return error.error
+  if (error.response?.data?.detail) return error.response.data.detail
+  if (error.response?.data?.message) return error.response.data.message
+  if (error.response?.statusText) return `${error.response.status}: ${error.response.statusText}`
+  return 'An unexpected error occurred'
+}
+
 const Chat = () => {
   const [message, setMessage] = useState('')
   const [messages, setMessages] = useState([])
@@ -17,14 +30,39 @@ const Chat = () => {
   const [milestones, setMilestones] = useState([])
   const [activeChat, setActiveChat] = useState('1')
   const [showSidebar, setShowSidebar] = useState(true)
+  const [connectionStatus, setConnectionStatus] = useState('connecting')
+  const [apiStatus, setApiStatus] = useState('unknown')
   const messagesEndRef = useRef(null)
 
   useEffect(() => {
     // Initialize with empty messages
     setMessages([])
 
+    // Test API connection first
+    const testApiConnection = async () => {
+      try {
+        await apiService.getServiceStatus()
+        setApiStatus('connected')
+        console.log('✅ API connection successful')
+      } catch (error) {
+        setApiStatus('error')
+        console.error('❌ API connection failed:', error)
+      }
+    }
+
     // Connect to WebSocket with user ID
-    wsService.connect('user_123').catch(console.error)
+    wsService.connect('user_123')
+      .then(() => {
+        setConnectionStatus('connected')
+        console.log('✅ WebSocket connection successful')
+      })
+      .catch((error) => {
+        setConnectionStatus('error')
+        console.error('❌ WebSocket connection failed:', error)
+      })
+
+    // Test API connection
+    testApiConnection()
     
     // Listen for WebSocket messages
     wsService.on('message', (data) => {
@@ -179,10 +217,11 @@ const Chat = () => {
       }])
     } catch (error) {
       console.error('Suggestion error:', error)
+      const errorMessage = getErrorMessage(error)
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         type: 'ai',
-        content: `Sorry, I encountered an error: ${error.message}. Please try again.`,
+        content: `Sorry, I encountered an error: ${errorMessage}. Please try again.`,
         timestamp: new Date()
       }])
     } finally {
@@ -232,10 +271,11 @@ const Chat = () => {
       }])
     } catch (error) {
       console.error('Quick action error:', error)
+      const errorMessage = getErrorMessage(error)
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         type: 'ai',
-        content: `Sorry, I encountered an error: ${error.message}. Please try again.`,
+        content: `Sorry, I encountered an error: ${errorMessage}. Please try again.`,
         timestamp: new Date()
       }])
     } finally {
@@ -273,10 +313,11 @@ const Chat = () => {
       }])
     } catch (error) {
       console.error('Chat error:', error)
+      const errorMessage = getErrorMessage(error)
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         type: 'ai',
-        content: `Sorry, I encountered an error: ${error.message}. Please try again.`,
+        content: `Sorry, I encountered an error: ${errorMessage}. Please try again.`,
         timestamp: new Date()
       }])
     } finally {
@@ -353,9 +394,27 @@ const Chat = () => {
                 <p className="text-sm text-gray-500">🤖 Tara Project Manager</p>
               </div>
             </div>
-            <div className="flex items-center space-x-2">
-              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-              <span className="text-sm text-gray-500">Online</span>
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2">
+                <div className={`w-2 h-2 rounded-full ${
+                  connectionStatus === 'connected' ? 'bg-green-500' : 
+                  connectionStatus === 'error' ? 'bg-red-500' : 'bg-yellow-500'
+                }`}></div>
+                <span className="text-sm text-gray-500">
+                  WS: {connectionStatus === 'connected' ? 'Connected' : 
+                       connectionStatus === 'error' ? 'Error' : 'Connecting'}
+                </span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className={`w-2 h-2 rounded-full ${
+                  apiStatus === 'connected' ? 'bg-green-500' : 
+                  apiStatus === 'error' ? 'bg-red-500' : 'bg-yellow-500'
+                }`}></div>
+                <span className="text-sm text-gray-500">
+                  API: {apiStatus === 'connected' ? 'Connected' : 
+                        apiStatus === 'error' ? 'Error' : 'Unknown'}
+                </span>
+              </div>
             </div>
           </div>
         </div>
