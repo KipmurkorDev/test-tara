@@ -26,7 +26,13 @@ class WebSocketService {
         this.userId = userId
         this.socket = io('http://localhost:8000', {
           auth: { user_id: userId },
-          transports: ['websocket', 'polling']
+          transports: ['websocket', 'polling'],
+          timeout: 20000,
+          forceNew: true,
+          reconnection: true,
+          reconnectionDelay: 1000,
+          reconnectionAttempts: 5,
+          maxReconnectionAttempts: 5
         })
         
         this.socket.on('connect', () => {
@@ -44,8 +50,9 @@ class WebSocketService {
 
         this.socket.on('connect_error', (error) => {
           console.error('🔌 Socket.IO connection error:', error)
-          this.emit('error', error)
-          reject(error)
+          const errorMessage = error?.message || error?.description || 'WebSocket connection failed'
+          this.emit('error', { message: errorMessage, originalError: error })
+          reject(new Error(errorMessage))
         })
 
         // Real-time project management events
